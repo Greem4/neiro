@@ -31,14 +31,14 @@ class IntensiveSessionUtilsTest {
             status = AttendanceStatus.EXPECTED,
             amountFixed = false,
             children = listOf(
-                // Деньги интенсива считаются по оплаченным детям (01.09.2026).
                 Session.IntensiveChild("Дима", AttendanceStatus.PAID),
+                Session.IntensiveChild("Оля", AttendanceStatus.ARRIVED),
                 Session.IntensiveChild("Маша", AttendanceStatus.EXPECTED),
                 Session.IntensiveChild("Петя", AttendanceStatus.CANCELLED),
             ),
         )
-        assertEquals(1400.0, session.totalAmount(1400.0, onlyArrived = true), 0.0)
-        assertEquals(2800.0, session.totalAmount(1400.0, onlyArrived = false), 0.0)
+        assertEquals(2800.0, session.totalAmount(1400.0, onlyArrived = true), 0.0)
+        assertEquals(4200.0, session.totalAmount(1400.0, onlyArrived = false), 0.0)
     }
 
     @Test

@@ -126,9 +126,8 @@ internal fun computeMonthStats(
                 is Session.Diagnostics -> {
                     scheduled++
                     val price = if (rates.pricePerDiagnostics > 0.0) rates.pricePerDiagnostics else session.amount
-                    // «Проведено» — про работу, деньги — про оплату: клиент,
-                    // который пришёл и ещё не заплатил, стоит в проведённых, а
-                    // его деньги — в ожидаемых (01.09.2026).
+                    // YClients начисляет за приход сразу, даже без `paid_full = 1`,
+                    // поэтому пришедшее занятие попадает и в проведённые, и в заработок.
                     if (session.countsAsAttended()) {
                         completed++
                         completedDiagnostics++

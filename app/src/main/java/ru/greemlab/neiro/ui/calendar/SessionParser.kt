@@ -9,7 +9,7 @@ import java.time.LocalDate
  *  - [EXPECTED] (0) — ожидание, «+», в деньги не входит
  *  - [CONFIRMED] (1) — подтвердил, что придёт, «галка», в деньги не входит
  *  - [CANCELLED] (2) — не пришёл / отказ, «−», в деньги не входит
- *  - [ARRIVED] (3) — пришёл, занятие проведено, но не оплачено: в деньги не входит
+ *  - [ARRIVED] (3) — пришёл, занятие проведено (оплата ещё не отмечена), в деньги входит
  *  - [PAID] (4) — оплачено, «плюсик» в YClients, в деньги входит
  */
 enum class AttendanceStatus(val code: Int) {
@@ -21,15 +21,20 @@ enum class AttendanceStatus(val code: Int) {
     /**
      * Занятие оплачено — в YClients это плюсик на записи (`paid_full = 1`).
      *
-     * Отдельно от [ARRIVED] намеренно: «пришёл» в YClients значит только то,
-     * что клиент явился, деньги за это ещё не получены (решение пользователя
-     * от 01.09.2026). Пока «пришёл» считался оплатой, неоплаченное занятие
-     * уже попадало в прибыль месяца.
+     * Отдельно от [ARRIVED] ради видимости оплаты на таймлайне: `!` — клиент
+     * пришёл, но оплата ещё не отмечена; `+` — оплачено. В заработок входят
+     * оба статуса, потому что YClients включает запись в начисление сразу по
+     * приходу (`attendance = 1`), не дожидаясь `paid_full = 1`.
      */
     PAID(4);
 
-    /** Учитывается в заработке — только оплаченное. */
-    val countsTowardEarnings: Boolean get() = this == PAID
+    /**
+     * Учитывается в заработке — клиент пришёл или уже оплатил.
+     *
+     * Совпадает с расчётом YClients (`salary_daily`): сервер начисляет за
+     * приход даже при `paid_full = 0`.
+     */
+    val countsTowardEarnings: Boolean get() = hasArrived
 
     /** Клиент был на занятии: пришёл, а может уже и заплатил. */
     val hasArrived: Boolean get() = this == ARRIVED || this == PAID
@@ -140,16 +145,11 @@ sealed interface Session {
      */
     val isNotCounted: Boolean get() = (this as? Student)?.notCounted == true
 
-    /** Учитывается в заработке: только оплаченное, без отменённых записей. */
+    /** Учитывается в заработке: пришёл или оплатил, без отменённых и записей без услуги. */
     fun countsTowardEarnings(): Boolean =
         !isNotCounted && !isEffectivelyDeleted() && status.countsTowardEarnings
 
-    /**
-     * Занятие состоялось: клиент пришёл — заплатил он уже или ещё нет.
-     *
-     * Отдельно от [countsTowardEarnings]: «проведено 4 из 8» — про работу, а
-     * деньги идут за оплаченным (01.09.2026).
-     */
+    /** Занятие состоялось: клиент пришёл — заплатил он уже или ещё нет. */
     fun countsAsAttended(): Boolean =
         !isNotCounted && !isEffectivelyDeleted() && status.hasArrived
 

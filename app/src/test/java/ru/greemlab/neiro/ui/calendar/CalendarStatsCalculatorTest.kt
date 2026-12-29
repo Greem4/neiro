@@ -83,8 +83,6 @@ class CalendarStatsCalculatorTest {
 
     @Test
     fun `month stats use per-child rate for api intensives and fixed amount for manual`() {
-        // Дети интенсива из API оплачены: деньги считаются по оплате, а не по
-        // приходу (01.09.2026).
         val apiIntensive = SessionFormat.serializeIntensive(
             price = "",
             name = "Интенсив",
@@ -124,6 +122,27 @@ class CalendarStatsCalculatorTest {
         val stats = computeMonthStats(month, dayData, EarningsContext(pricePerDiagnostics = 3000.0))
         assertEquals(1, stats.completedCount)
         assertEquals(3000.0, stats.diagnosticsEarnings, 0.0)
+    }
+
+    @Test
+    fun `arrived unpaid student and diagnostics count toward earnings`() {
+        val dayData = mapOf(
+            LocalDate.of(2025, 5, 1) to listOf(
+                "Иванов|3",
+                "__DIAGNOSTICS__:2250|Гавриленко|3|17:30-18:20",
+            ),
+        )
+        val stats = computeMonthStats(
+            currentMonth = month,
+            dayData = dayData,
+            rates = EarningsContext(pricePerSession = 1500.0, pricePerDiagnostics = 2300.0),
+        )
+        assertEquals(2, stats.completedCount)
+        assertEquals(1, stats.completedSessionsCount)
+        assertEquals(1, stats.completedDiagnosticsCount)
+        assertEquals(2300.0, stats.diagnosticsEarnings, 0.0)
+        assertEquals(3800.0, stats.totalEarned, 0.0)
+        assertEquals(0.0, stats.expectedIncome, 0.0)
     }
 
     @Test

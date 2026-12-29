@@ -130,17 +130,17 @@ class DaySummaryStatsTest {
     }
 
     @Test
-    fun `arrived but unpaid lesson is conducted, not earned`() {
-        // «Пришёл» в YClients — это восклицательный знак на записи, а не
-        // оплата: занятие состоялось, но деньги ещё впереди (01.09.2026).
+    fun `arrived without payment counts toward earnings like yclients`() {
+        // YClients включает запись в начисление сразу по приходу (`attendance = 1`),
+        // даже при `paid_full = 0`: обе записи и в проведённых, и в заработке.
         val stats = computeDayStats(
             listOf("Шкурупий|3", "Савастьянов|4"),
             rates = EarningsContext(pricePerSession = 1500.0),
         )
         assertEquals(2, stats.totalLessons)
         assertEquals(2, stats.attendedLessons)
-        assertEquals(1500.0, stats.earned, 0.0)
-        assertEquals(1500.0, stats.expected, 0.0)
+        assertEquals(3000.0, stats.earned, 0.0)
+        assertEquals(0.0, stats.expected, 0.0)
     }
 
     @Test

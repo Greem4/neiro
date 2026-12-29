@@ -96,9 +96,9 @@ object PushEventCalendarApplier {
         // только разбор записи при синхронизации.
         if (SessionParser.parse(raw).isNotCounted) return dayData
 
-        // Событие «пришёл» не отменяет уже известную оплату: про `paid_full`
-        // сервер не знает, и понижение статуса вернуло бы деньги дня в
-        // ожидаемые до следующего полного синка (01.09.2026).
+        // Событие «пришёл» не затирает уже известную оплату: про `paid_full`
+        // сервер не знает, и понижение статуса сбило бы плюсик оплаты на
+        // восклицательный знак до следующего полного синка.
         val current = SessionParser.parse(raw).status
         if (status.mergePriority < current.mergePriority && status != AttendanceStatus.CANCELLED) {
             return dayData

@@ -605,44 +605,84 @@ class YClientsRepository(context: Context) {
     }
 
     /**
-     * Ставки из детализации последнего закрытого начисления (FOUNDATION 6.2).
+     * Ставки из детализации последних закрытых начислений (FOUNDATION 6.2).
      *
      * Начисление создаётся в конце месяца, поэтому за текущий месяц список
-     * пуст — идём по кускам периода от свежего к старому до первого непустого.
+     * пуст — идём по кускам периода и начислениям от свежего к старому, пока не
+     * найдём и ставку занятия, и ставку диагностики. Последний месяц часто не
+     * содержит диагностик (например, ноябрь 2026), и без прохода назад свежая
+     * ставка диагностики из предыдущего месяца (октябрь 2026) терялась.
      */
     suspend fun fetchLatestSalaryRates(
         today: LocalDate = LocalDate.now(),
     ): ApiResult<SalaryRatesFromApi> = withContext(Dispatchers.IO) {
         val generation = sessionGeneration.get()
         val periods = splitSalaryPeriods(today.minusYears(1).plusDays(1), today, today)
+        var sessionPrice: Double? = null
+        var sessionPeriodEnd: LocalDate? = null
+        var diagnosticsPrice: Double? = null
+
         for (period in periods.reversed()) {
-            val latest = requestLatestCalculation(period, generation)
-            when (latest) {
-                is ApiResult.Error -> return@withContext latest
-                is ApiResult.Success -> {
-                    val summary = latest.data ?: continue
-                    val id = summary.id ?: continue
-                    val rates = requestCalculationRates(id, generation)
-                    // Дата конца начисления едет вместе со ставками: по ней
-                    // видно, где кончается их правда и начинается посуточный
-                    // расчёт текущего месяца.
-                    return@withContext when (rates) {
-                        is ApiResult.Error -> rates
-                        is ApiResult.Success -> ApiResult.Success(
-                            rates.data.copy(periodEnd = summary.periodEndOrNull()),
-                        )
+            val calculations = when (val result = requestCalculationsNewestFirst(period, generation)) {
+                is ApiResult.Error -> {
+                    if (sessionPrice != null || diagnosticsPrice != null) break
+                    return@withContext result
+                }
+                is ApiResult.Success -> result.data
+            }
+            for (summary in calculations) {
+                val id = summary.id ?: continue
+                when (val rates = requestCalculationRates(id, generation)) {
+                    is ApiResult.Error -> {
+                        if (sessionPrice != null || diagnosticsPrice != null) {
+                            return@withContext ApiResult.Success(
+                                SalaryRatesFromApi(
+                                    pricePerSession = sessionPrice,
+                                    pricePerDiagnostics = diagnosticsPrice,
+                                    periodEnd = sessionPeriodEnd,
+                                ),
+                            )
+                        }
+                        return@withContext rates
+                    }
+                    is ApiResult.Success -> {
+                        if (sessionPrice == null && rates.data.pricePerSession != null) {
+                            sessionPrice = rates.data.pricePerSession
+                            // Дата конца начисления едет вместе со ставкой занятия:
+                            // по ней видно, где кончается её правда и начинается
+                            // посуточный расчёт текущего месяца.
+                            sessionPeriodEnd = summary.periodEndOrNull()
+                        }
+                        if (diagnosticsPrice == null && rates.data.pricePerDiagnostics != null) {
+                            diagnosticsPrice = rates.data.pricePerDiagnostics
+                        }
+                        if (sessionPrice != null && diagnosticsPrice != null) {
+                            return@withContext ApiResult.Success(
+                                SalaryRatesFromApi(
+                                    pricePerSession = sessionPrice,
+                                    pricePerDiagnostics = diagnosticsPrice,
+                                    periodEnd = sessionPeriodEnd,
+                                ),
+                            )
+                        }
                     }
                 }
             }
         }
-        ApiResult.Success(SalaryRatesFromApi())
+        ApiResult.Success(
+            SalaryRatesFromApi(
+                pricePerSession = sessionPrice,
+                pricePerDiagnostics = diagnosticsPrice,
+                periodEnd = sessionPeriodEnd,
+            ),
+        )
     }
 
-    /** Самое свежее начисление периода или `null`, если начислений нет. */
-    private suspend fun requestLatestCalculation(
+    /** Начисления периода от свежего к старому (сначала проведённые, если есть). */
+    private suspend fun requestCalculationsNewestFirst(
         period: ClosedRange<LocalDate>,
         generation: Int,
-    ): ApiResult<SalaryCalculationSummary?> {
+    ): ApiResult<List<SalaryCalculationSummary>> {
         val all = when (val result = requestCalculations(period, generation)) {
             is ApiResult.Success -> result.data
             is ApiResult.Error -> return result
@@ -652,13 +692,11 @@ class YClientsRepository(context: Context) {
         // приблизительная ставка, чем никакой.
         val items = all.filter { it.isConfirmed }.ifEmpty { all }
         // Свежесть — по date_to; если его нет, берём наибольший id.
-        val latest = items.maxWithOrNull(
-            compareBy<SalaryCalculationSummary>(
-                { summary -> summary.periodEndOrNull() },
-                { summary -> summary.id },
-            ),
+        val sorted = items.sortedWith(
+            compareByDescending<SalaryCalculationSummary> { summary -> summary.periodEndOrNull() }
+                .thenByDescending { summary -> summary.id },
         )
-        return ApiResult.Success(latest)
+        return ApiResult.Success(sorted)
     }
 
     /** Начисления периода: месяц, сумма, признак «проведено». */

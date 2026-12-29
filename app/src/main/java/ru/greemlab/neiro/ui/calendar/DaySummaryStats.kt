@@ -225,7 +225,7 @@ internal fun computeDayStats(
                 totalLessons++
                 diagnosticsAcc.planned++
                 val price = if (rates.pricePerDiagnostics > 0.0) rates.pricePerDiagnostics else session.amount
-                // Пришёл — уже в проведённых; в заработке — когда заплатил.
+                // Пришёл — сразу и в проведённых, и в заработке, как в YClients.
                 if (session.countsAsAttended()) {
                     attendedLessons++
                     diagnosticsAcc.attended++
