@@ -194,8 +194,6 @@ class SessionParserTest {
 
     @Test
     fun `paid record becomes PAID and counts toward earnings`() {
-        // Плюсик в YClients (`paid_full = 1`) — единственное, что заводит
-        // занятие в деньги (01.09.2026).
         val status = AttendanceStatus.resolveFromRecord(
             attendance = 1,
             visitAttendance = 1,
@@ -206,14 +204,17 @@ class SessionParserTest {
     }
 
     @Test
-    fun `arrived without payment stays ARRIVED and earns nothing`() {
+    fun `arrived without payment stays ARRIVED and counts toward earnings`() {
+        // YClients начисляет за приход сразу (`attendance = 1`), не дожидаясь
+        // `paid_full = 1`: на таймлайне остаётся восклицательный знак, но в
+        // заработок занятие уже входит.
         val status = AttendanceStatus.resolveFromRecord(
             attendance = 1,
             visitAttendance = 1,
             paidFull = 0,
         )
         assertEquals(AttendanceStatus.ARRIVED, status)
-        assertFalse(status.countsTowardEarnings)
+        assertTrue(status.countsTowardEarnings)
         assertTrue(status.hasArrived)
     }
 

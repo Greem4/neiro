@@ -93,9 +93,10 @@ class DailySessionRateTest {
 
     @Test
     fun `only arrived sessions count`() {
-        // Шестеро пришли, седьмой ожидается и в начисление не входит.
+        // Пятеро оплатили, шестой пришёл без отметки оплаты, седьмой ожидается
+        // и в начисление не входит.
         val facts = mapOf(today to DayFact(salary = 9000.0, servicesCount = 6, groupServicesCount = 0))
-        val dayData = mapOf(today to students(6) + "Ожидающий|0")
+        val dayData = mapOf(today to students(5) + "Пришедший|3" + "Ожидающий|0")
 
         val rate = sessionRateFromDailyFacts(facts, dayData, today)
         assertEquals(1500.0, rate?.pricePerSession ?: 0.0, 0.0)
